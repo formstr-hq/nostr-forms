@@ -11,7 +11,43 @@ import { useProfileContext } from "../hooks/useProfileContext";
 import { KINDS, Tag } from "../nostr/types";
 import { getDefaultRelays, customPublish } from "../nostr/common";
 import { subscribe, fetchOne, fetchMany } from "../dataLayer";
-import { signerManager } from "../signer";
+import { signerManager, isLoginCancelledError } from "../signer";
+
+/* ---------------------------- Helpers ---------------------------- */
+
+// Signer calls (NIP-07 extension, NIP-46 bunker) have no timeout of their own.
+// If the signer never answers, `refreshing` would stay true forever and the
+// Reload button would stay disabled, so the page can only be recovered by a
+// full reload. Bound the wait so a silent signer surfaces as an error instead.
+// A timed-out call is retried automatically (spinner stays up) before we give
+// up and tell the user, so a briefly slow signer never surfaces as a failure.
+const SIGNER_TIMEOUT_MS = 10000;
+const SIGNER_ATTEMPTS = 3;
+
+export class SignerTimeoutError extends Error {
+  constructor() {
+    super("Your signer did not respond in time.");
+    this.name = "SignerTimeoutError";
+  }
+}
+
+const withSignerTimeout = <T,>(promise: Promise<T>): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new SignerTimeoutError()),
+      SIGNER_TIMEOUT_MS,
+    );
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
 
 /* ----------------------------- Types ----------------------------- */
 
@@ -26,6 +62,8 @@ type FormEventMetadata = {
 type MyFormsContextValue = {
   formEvents: Map<string, FormEventMetadata>;
   refreshing: boolean;
+  /** Set when the last list load failed (e.g. the signer timed out). */
+  loadError: string | null;
   refreshForms: (force?: boolean) => Promise<void>;
   retryForm: (formId: string) => Promise<void>;
   deleteForm: (formId: string, formPubkey: string) => Promise<void>;
@@ -65,6 +103,7 @@ export const MyFormsProvider = ({ children }: { children: ReactNode }) => {
     new Map(),
   );
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // Tracked per-pubkey (not a single shared boolean) so a fetch in flight
   // for one account can never block or get clobbered by a fetch for a
   // different one — see refreshForms for why this matters.
@@ -242,6 +281,7 @@ export const MyFormsProvider = ({ children }: { children: ReactNode }) => {
 
     inFlightForRef.current = targetPubkey;
     setRefreshing(true);
+    setLoadError(null);
 
     try {
       const signer = await signerManager.getSigner();
@@ -264,13 +304,40 @@ export const MyFormsProvider = ({ children }: { children: ReactNode }) => {
         loadedForPubRef.current = targetPubkey;
         return;
       }
-      const decrypted = await signer.nip44Decrypt!(targetPubkey, list.content);
-      if (latestPubRef.current !== targetPubkey) return;
+      let decrypted: string | null = null;
+      for (let attempt = 1; attempt <= SIGNER_ATTEMPTS; attempt++) {
+        try {
+          decrypted = await withSignerTimeout(
+            signer.nip44Decrypt!(targetPubkey, list.content),
+          );
+          break;
+        } catch (err) {
+          // Only a silent signer is worth asking again; a real failure
+          // (rejected permission, bad ciphertext) would just fail again.
+          if (!(err instanceof SignerTimeoutError)) throw err;
+          if (attempt === SIGNER_ATTEMPTS) throw err;
+          if (latestPubRef.current !== targetPubkey) return;
+          console.warn(
+            `Signer did not respond (attempt ${attempt}/${SIGNER_ATTEMPTS}), retrying`,
+          );
+        }
+      }
+      if (latestPubRef.current !== targetPubkey || decrypted === null) return;
       fetchFormEvents(JSON.parse(decrypted));
       loadedForPubRef.current = targetPubkey;
     } catch (err) {
       console.error("Error loading forms:", err);
       // Don't mark as loaded on error - allow retry
+      if (
+        latestPubRef.current === targetPubkey &&
+        !isLoginCancelledError(err)
+      ) {
+        setLoadError(
+          err instanceof SignerTimeoutError
+            ? "Your signer did not respond, so your forms could not be decrypted. Check your signer extension or app, then press Reload."
+            : "Could not load your forms. Press Reload to try again.",
+        );
+      }
     } finally {
       if (inFlightForRef.current === targetPubkey) {
         inFlightForRef.current = null;
@@ -348,6 +415,7 @@ export const MyFormsProvider = ({ children }: { children: ReactNode }) => {
       value={{
         formEvents,
         refreshing,
+        loadError,
         refreshForms,
         retryForm,
         deleteForm,
