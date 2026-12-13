@@ -7,12 +7,14 @@ import {
   nip19,
   nip44,
 } from "nostr-tools";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { AddressPointer } from "nostr-tools/lib/types/nip19";
 import {
   CreateFormOptions,
   CreateFormResult,
   FormBlock,
   FormField,
+  FormResponse,
   FormSettings,
   FormsSigner,
   GridOptions,
@@ -25,10 +27,11 @@ import {
 } from "./types.js";
 import { fetchFormTemplate, getDefaultRelays } from "./utils/fetchFormTemplate.js";
 import { stripHtml } from "./utils/helper.js";
-import { encodeNKeys } from "./utils/nkeys.js";
+import { decodeNKeys, encodeNKeys } from "./utils/nkeys.js";
 import { pool } from "./pool.js";
 
 const KIND_FORM = 30168;
+const KIND_RESPONSE = 1069;
 const KIND_MY_FORMS_LIST = 14083;
 
 export class FormstrSDK {
@@ -86,6 +89,34 @@ export class FormstrSDK {
     const rawForm = await fetchFormTemplate(naddr, nkeys);
     if (!rawForm) return this.normalizeForm([["name", "Form Not Found"]]);
     return this.normalizeForm(rawForm);
+  }
+
+  /**
+   * Fetch all responses (kind 1069) submitted to a form, newest first.
+   * Encrypted responses are decrypted with the form's secret key from `nkeys`;
+   * a response that can't be decrypted is still returned, with `responses: null`.
+   */
+  async fetchResponses(naddr: string, nkeys?: string): Promise<FormResponse[]> {
+    const { pubkey, identifier, relays } = nip19.decode(naddr)
+      .data as AddressPointer;
+    const events = await pool.querySync(
+      relays?.length ? relays : getDefaultRelays(),
+      {
+        kinds: [KIND_RESPONSE],
+        "#a": [`${KIND_FORM}:${pubkey}:${identifier}`],
+      },
+    );
+    const secretKey = nkeys ? decodeNKeys(nkeys).secretKey : undefined;
+
+    return events
+      .sort((a, b) => b.created_at - a.created_at)
+      .map((event) => ({
+        id: event.id,
+        pubkey: event.pubkey,
+        createdAt: event.created_at,
+        responses: readResponseTags(event, secretKey),
+        event,
+      }));
   }
 
   /** Normalize raw NIP-101 form tags into JS object */
@@ -640,6 +671,29 @@ function formFieldToTag(field: FormField): Tag {
     : "[]";
   const config = JSON.stringify({ renderElement: field.type, required: field.required ?? false });
   return ["field", id, primitive, field.label, optionsJson, config];
+}
+
+/**
+ * Response tags of a kind-1069 event. Plain responses carry them as event
+ * tags; encrypted ones carry them as NIP-44 content, encrypted to the form's
+ * pubkey, so they need the form's secret key to read.
+ */
+function readResponseTags(event: Event, secretKey?: string): Tag[] | null {
+  let tags: unknown = event.tags;
+  if (event.content !== "") {
+    if (!secretKey) return null;
+    try {
+      const conversationKey = nip44.v2.utils.getConversationKey(
+        hexToBytes(secretKey),
+        event.pubkey,
+      );
+      tags = JSON.parse(nip44.v2.decrypt(event.content, conversationKey));
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(tags)) return null;
+  return tags.filter((t): t is Tag => Array.isArray(t) && t[0] === "response");
 }
 
 function makeRandomId(length: number): string {

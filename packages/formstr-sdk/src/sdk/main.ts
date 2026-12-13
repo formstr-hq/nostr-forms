@@ -9,6 +9,7 @@ export type {
     RenderElement,
     RelayPublishResult,
     MyFormSummary,
+    FormResponse,
     NormalizedForm,
     NormalizedField,
     SectionBlock
