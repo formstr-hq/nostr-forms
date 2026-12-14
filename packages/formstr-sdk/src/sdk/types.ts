@@ -153,6 +153,21 @@ export interface CreateFormResult {
   myFormsRelays?: RelayPublishResult;
 }
 
+export interface FormResponse {
+  /** Id of the kind-1069 response event. */
+  id: string;
+  /** Respondent's pubkey (a one-off key for anonymous responses). */
+  pubkey: string;
+  createdAt: number;
+  /**
+   * The `["response", fieldId, answer, metadata]` tags, or null when the
+   * response is encrypted and couldn't be decrypted with the given nkeys.
+   */
+  responses: Tag[] | null;
+  /** The raw response event. */
+  event: import("nostr-tools").Event;
+}
+
 export interface MyFormSummary {
   naddr: string;
   formId: string;

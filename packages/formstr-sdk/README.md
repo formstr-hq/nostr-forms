@@ -193,6 +193,30 @@ One response tag per field
 
 Published to all relays specified in the form
 
+## Fetching Responses
+
+Fetch every response submitted to a form, newest first:
+
+```
+const responses = await sdk.fetchResponses(naddr, nkeys);
+```
+
+Responses are encrypted to the form, so pass the form's `nkeys` (it must contain the form's `secretKey`) to read the answers.
+
+Each item looks like:
+
+```
+{
+  id: "<response event id>",
+  pubkey: "<respondent pubkey>",
+  createdAt: 1700000000,
+  responses: [["response", "<fieldId>", "<value>", "{}"]],
+  event: { ...raw kind-1069 event }
+}
+```
+
+`responses` is `null` when a response can't be decrypted (no key or the wrong key). If someone submits more than once, each submission is returned.
+
 ## Relays
 
 Relay URLs are defined in the form event itself:
