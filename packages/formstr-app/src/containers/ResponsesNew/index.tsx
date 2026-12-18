@@ -52,6 +52,7 @@ import { decodeNKeys } from "../../utils/nkeys";
 import { downloadEncryptedFile } from "../../utils/fileDownload";
 import { formatLocalizedDateTime } from "../../i18n/format";
 import { useSnackbar } from "../../providers/SnackbarProvider";
+import { createExportColumnLookup } from "./exportColumns";
 
 interface ResponseColumn {
   key: string;
@@ -276,11 +277,13 @@ export const Response = () => {
     }
   };
 
-  const getData = (useLabels: boolean = false) => {
+  const getData = (mode: "ids" | "labels" | "export" = "ids") => {
     let answers: Array<{
       [key: string]: string;
     }> = [];
     if (!formSpec || !responses) return answers;
+    const exportColumn =
+      mode === "export" ? createExportColumnLookup(formSpec) : undefined;
     let responsePerPubkey = new Map<string, Event[]>();
     responses.forEach((r: Event) => {
       let existingResponse = responsePerPubkey.get(r.pubkey);
@@ -312,7 +315,11 @@ export const Response = () => {
           input,
           formSpec,
         );
-        const displayKey = useLabels ? questionLabel : fieldId;
+        const displayKey = exportColumn
+          ? exportColumn(fieldId, questionLabel)
+          : mode === "labels"
+            ? questionLabel
+            : fieldId;
 
         // For file fields, store raw value (JSON metadata) instead of formatted label
         // The table's custom render will format it and add download button
@@ -321,7 +328,18 @@ export const Response = () => {
         );
         const isFileField = questionField && questionField[2] === "file";
 
-        answerObject[displayKey] = isFileField ? input[2] : responseLabel;
+        const value = isFileField ? input[2] : responseLabel;
+        if (exportColumn) {
+          // Use an own data property for every exported header.
+          Object.defineProperty(answerObject, displayKey, {
+            value,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          answerObject[displayKey] = value;
+        }
       });
       answers.push(answerObject);
     });
@@ -788,7 +806,7 @@ export const Response = () => {
         <ResponseHeader
           hasResponses={!!hasResponses}
           onAiAnalysisClick={() => setIsChatVisible(true)}
-          responsesData={getData(true) || []}
+          responsesData={getData("export")}
           formName={getFormName()}
         />
         <Tabs
@@ -806,7 +824,10 @@ export const Response = () => {
         </Box>
         <Box role="tabpanel" hidden={activeTab !== "analytics"}>
           {activeTab === "analytics" && formSpec ? (
-            <FormAnalytics responsesData={getData(true)} formSpec={formSpec} />
+            <FormAnalytics
+              responsesData={getData("labels")}
+              formSpec={formSpec}
+            />
           ) : null}
         </Box>
         <div ref={chatRef}>
@@ -814,7 +835,7 @@ export const Response = () => {
             <AIAnalysisChat
               isVisible={isChatVisible}
               onClose={() => setIsChatVisible(false)}
-              responsesData={getData(true)}
+              responsesData={getData("labels")}
               formSpec={formSpec}
             />
           )}
