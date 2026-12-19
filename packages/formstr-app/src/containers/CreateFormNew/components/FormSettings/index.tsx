@@ -17,6 +17,7 @@ import useFormBuilderContext from "../../hooks/useFormBuilderContext";
 import TitleImage from "./TitleImage";
 import { Sharing } from "./Sharing";
 import FormIdentifier from "./FormIdentifier";
+import { EmailNotifications } from "./EmailNotifications";
 import { Notifications } from "./Notifications";
 import RelayManagerModal from "./RelayManagerModal";
 import { BackgroundImageSetting } from "./BackgroundImage";
@@ -134,6 +135,7 @@ function FormSettings() {
   const { t } = useTranslation();
   const {
     formSettings,
+    notificationForm,
     relayList,
     updateFormSetting,
     toggleRelayManagerModal,
@@ -231,6 +233,17 @@ function FormSettings() {
           </AccordionSummary>
           <AccordionDetails sx={detailsSx}>
             <Notifications />
+            <Divider sx={{ mb: 2 }} />
+            <Typography variant="subtitle2">
+              {t("emailNotifications.title")}
+            </Typography>
+            {notificationForm ? (
+              <EmailNotifications form={notificationForm} />
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                {t("emailNotifications.publish")}
+              </Typography>
+            )}
           </AccordionDetails>
         </Accordion>
 

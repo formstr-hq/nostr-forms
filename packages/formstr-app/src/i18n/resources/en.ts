@@ -85,6 +85,56 @@ const resources = {
       "Forms saved on this device aren't encrypted yet — they'll be visible to every account you add here. You can enable encryption from this menu first, or continue anyway.",
     continueAnyway: "Continue anyway",
   },
+  emailNotifications: {
+    title: "Email notifications",
+    login: "Sign in to manage email notifications",
+    publish:
+      "Publish the form first, then open Email notifications in Form details.",
+    description:
+      "Get an email at your Mailster address for each new response. Your address stays out of the form.",
+    enabled: "Enabled for {{address}}",
+    off: "Email notifications are off.",
+    recipient: "Mailster address",
+    load: "Load my email settings",
+    refresh: "Refresh",
+    saved: "Email settings saved.",
+    disabled: "Email notifications disabled.",
+    test: "Send test email",
+    queued: "Test email queued. Check the latest status for progress.",
+    check: "Check latest status",
+    status: {
+      none: "No email jobs yet.",
+      pending: "The latest email is queued.",
+      processing: "The latest email is being processed.",
+      published:
+        "Nail published the latest email. Inbox delivery is unconfirmed.",
+      failed:
+        "The latest email failed. Check your settings and try a test email.",
+      skipped:
+        "The latest email was skipped. Refresh to check your address and settings.",
+    },
+    errors: {
+      UNAVAILABLE:
+        "Could not complete the request. Check your signer and relay connection, then try again.",
+      UNAUTHORIZED:
+        "The relay could not verify your signature. Check your clock and try again.",
+      ACCOUNT_CHANGED:
+        "Your signing account changed. Reopen the form with the correct account.",
+      FORBIDDEN_RESOURCE:
+        "Open the form with edit access and make sure it was published to the notification relay.",
+      SUBSCRIPTION_REQUIRED:
+        "You need an active Mailster address to enable email notifications.",
+      INVALID_RECIPIENT:
+        "This address is no longer active for your account. Refresh and choose an active address.",
+      ELIGIBILITY_UNAVAILABLE:
+        "Mailster is temporarily unavailable. Please try again later.",
+      RATE_LIMITED: "Too many requests. Wait a minute before trying again.",
+      NOTIFICATIONS_DISABLED:
+        "Email notifications are disabled. Refresh your settings.",
+      SETTINGS_CHANGED: "Your settings changed. Refresh and try again.",
+      NOT_FOUND: "The subscription could not be found. Refresh your settings.",
+    },
+  },
   notifications: {
     title: "Notifications",
     bellLabel: "Notifications ({{count}} unread)",
