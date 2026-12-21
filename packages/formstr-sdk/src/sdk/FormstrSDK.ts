@@ -366,7 +366,7 @@ export class FormstrSDK {
       // Anonymous submission: ephemeral key used for both signing and encryption
       // so the form owner can derive the conversation key from the event pubkey
       const ephSk = generateSecretKey();
-      const conversationKey = nip44.v2.utils.getConversationKey(ephSk as unknown as string, form.pubkey);
+      const conversationKey = nip44.v2.utils.getConversationKey(ephSk, form.pubkey);
       content = nip44.v2.encrypt(JSON.stringify(responseTags), conversationKey);
       signerFn = (event) => Promise.resolve(finalizeEvent(event, ephSk));
     }
@@ -423,7 +423,7 @@ export class FormstrSDK {
     if (options.encrypt !== false) {
       const viewKey = generateSecretKey();
       viewKeyHex = bytesToHex(viewKey);
-      const conversationKey = nip44.v2.utils.getConversationKey(signingKey as unknown as string, getPublicKey(viewKey));
+      const conversationKey = nip44.v2.utils.getConversationKey(signingKey, getPublicKey(viewKey));
       content = nip44.v2.encrypt(JSON.stringify([["name", name], ...rawFields]), conversationKey);
       tags = [
         ["d", formId],
