@@ -19,6 +19,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { getPublicKey } from "nostr-tools";
 import { useNavigate } from "react-router-dom";
 import { useProfileContext } from "../../../../hooks/useProfileContext";
+import { notificationForm } from "../../../../services/emailNotifications";
 import { createForm } from "../../../../nostr/createForm";
 import {
   getItem,
@@ -138,6 +139,7 @@ export default function FormBuilderProvider({
   const [selectedTab, setSelectedTab] = useState<string>(
     HEADER_MENU_KEYS.BUILDER,
   );
+  const [publishedId, setPublishedId] = useState<string>();
   const [secretKey, setSecretKey] = useState<string | null>(null);
   const [viewKey, setViewKey] = useState<string | null | undefined>(null);
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
@@ -567,6 +569,7 @@ export default function FormBuilderProvider({
     setViewList(new Set(newViewList));
     setEditList(new Set(newEditList));
     setQuestionsList(fields);
+    setPublishedId(form.eventTags ? form.id : undefined);
     setSecretKey(form.secret || null);
     setViewKey(form.viewKey);
   };
@@ -597,9 +600,19 @@ export default function FormBuilderProvider({
     }
   };
 
+  const publishedForm = useMemo(
+    () =>
+      secretKey && publishedId
+        ? notificationForm(secretKey, publishedId)
+        : undefined,
+    [secretKey, publishedId],
+  );
+
   return (
     <FormBuilderContext.Provider
       value={{
+        notificationForm:
+          publishedId === formSettings.formId ? publishedForm : undefined,
         initializeForm,
         questionsList,
         saveForm,

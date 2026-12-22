@@ -38,6 +38,7 @@ export interface SectionData {
 }
 
 export interface IFormBuilderContext {
+  notificationForm?: import("../../../../services/emailNotifications").NotificationForm;
   initializeForm: (form: FormInitData) => void;
   questionsList: Field[];
   saveForm: (onRelayAccepted?: (url: string) => void) => Promise<void>;

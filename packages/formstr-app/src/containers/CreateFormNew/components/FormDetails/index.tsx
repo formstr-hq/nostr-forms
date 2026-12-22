@@ -8,6 +8,8 @@ import {
   Tab,
   Tabs,
 } from "@mui/material";
+import { EmailNotifications } from "../FormSettings/EmailNotifications";
+import { notificationForm } from "../../../../services/emailNotifications";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useProfileContext } from "../../../../hooks/useProfileContext";
@@ -87,9 +89,8 @@ export const FormDetails = ({
     disablePreview,
   );
 
-  const [activeTab, setActiveTab] = useState<"share" | "embed" | "sdk">(
-    "share",
-  );
+  type TabName = "share" | "embed" | "sdk" | "email";
+  const [activeTab, setActiveTab] = useState<TabName>("share");
 
   return (
     <Dialog open={isOpen} onClose={onClose} maxWidth="sm" fullWidth>
@@ -110,15 +111,16 @@ export const FormDetails = ({
           >
             <Tabs
               value={activeTab}
-              onChange={(_e, value: "share" | "embed" | "sdk") =>
-                setActiveTab(value)
-              }
+              onChange={(_e, value: TabName) => setActiveTab(value)}
               variant="scrollable"
               scrollButtons="auto"
               allowScrollButtonsMobile
               sx={{ px: 2, borderBottom: 1, borderColor: "divider" }}
             >
               <Tab value="share" label={t("builder.formDetails.share")} />
+              {secretKey && (
+                <Tab value="email" label={t("emailNotifications.title")} />
+              )}
               <Tab value="sdk" label={t("builder.formDetails.embedWithSdk")} />
               <Tab
                 value="embed"
@@ -126,6 +128,11 @@ export const FormDetails = ({
               />
             </Tabs>
             <CardContent>
+              {activeTab === "email" && secretKey && (
+                <EmailNotifications
+                  form={notificationForm(secretKey, formId)}
+                />
+              )}
               {activeTab === "share" ? (
                 <ShareTab formUrl={formUrl} responsesUrl={responsesUrl} />
               ) : null}
