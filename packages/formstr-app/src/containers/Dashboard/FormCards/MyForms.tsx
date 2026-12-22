@@ -19,8 +19,14 @@ import { makeFormNAddr, naddrUrl } from "../../../utils/utility";
 import { responsePath } from "../../../utils/formUtils";
 
 export const MyForms = () => {
-  const { formEvents, refreshing, deleteForm, retryForm, refreshForms } =
-    useMyForms();
+  const {
+    formEvents,
+    refreshing,
+    loadError,
+    deleteForm,
+    retryForm,
+    refreshForms,
+  } = useMyForms();
   const [retrying, setRetrying] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
 
@@ -55,6 +61,13 @@ export const MyForms = () => {
       {refreshing ? (
         <Box sx={{ gridColumn: "1 / -1", textAlign: "center", py: 4 }}>
           <CircularProgress />
+        </Box>
+      ) : null}
+      {!refreshing && loadError ? (
+        <Box sx={{ gridColumn: "1 / -1", textAlign: "center", py: 4 }}>
+          <Typography variant="body2" color="error">
+            {loadError}
+          </Typography>
         </Box>
       ) : null}
       {[...formEvents.values()]
