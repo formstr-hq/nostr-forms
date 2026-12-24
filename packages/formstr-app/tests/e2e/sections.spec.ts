@@ -36,7 +36,10 @@ const fieldTag = (f: { id: string; label: string }, required = false) => [
   "text",
   f.label,
   "[]",
-  JSON.stringify({ renderElement: "shortText", ...(required ? { required } : {}) }),
+  JSON.stringify({
+    renderElement: "shortText",
+    ...(required ? { required } : {}),
+  }),
 ];
 
 /** A step title inside the stepper (section titles also render in the card). */
@@ -150,4 +153,95 @@ test("sectioned form: stepper navigation, per-step validation, round-trip", asyn
       timeout: 20_000,
     });
   }
+});
+
+test("conditional section routing: jump over required section, Back, and submit", async ({
+  page,
+}) => {
+  const secret = generateSecretKey();
+  const pubkey = getPublicKey(secret);
+  const formId = `routed-sections-${run}`;
+  const Q_ROUTE = { id: fid(), label: `Route Choice ${run}` };
+  const Q_SKIP = { id: fid(), label: `Required Skipped Question ${run}` };
+  const Q_END = { id: fid(), label: `Final Question ${run}` };
+  const finalAnswer = `routed-final-${run}`;
+
+  await publishToLocalRelay(
+    {
+      kind: 30168,
+      created_at: Math.floor(Date.now() / 1000),
+      content: "",
+      tags: [
+        ["d", formId],
+        ["name", `Routed Form ${run}`],
+        [
+          "settings",
+          JSON.stringify({
+            sections: [
+              { id: "sec0", title: "Start", questionIds: [Q_ROUTE.id] },
+              { id: "sec1", title: "Middle", questionIds: [Q_SKIP.id] },
+              { id: "sec2", title: "Destination", questionIds: [Q_END.id] },
+            ],
+          }),
+        ],
+        [
+          "field",
+          Q_ROUTE.id,
+          "option",
+          Q_ROUTE.label,
+          JSON.stringify([
+            ["opt-mid", "Go to Middle"],
+            [
+              "opt-dest",
+              "Jump to Destination",
+              JSON.stringify({ nextSectionId: "sec2" }),
+            ],
+          ]),
+          JSON.stringify({ renderElement: "radioButton", required: true }),
+        ],
+        fieldTag(Q_SKIP, true),
+        fieldTag(Q_END, true),
+        ["t", "public"],
+        ["relay", LOCAL_RELAY_URL],
+      ],
+    },
+    secret,
+  );
+
+  const naddr = nip19.naddrEncode({
+    kind: 30168,
+    pubkey,
+    identifier: formId,
+    relays: [LOCAL_RELAY_URL],
+  });
+
+  await page.goto(`/f/${naddr}`);
+  await expect(page.getByText(Q_ROUTE.label, { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  await page.getByLabel("Jump to Destination").click();
+  await page.getByRole("button", { name: /continue/i }).click();
+
+  // Skipped Middle section and landed directly on Destination
+  await expect(answerOf(page, Q_END.label)).toBeVisible();
+  await expect(answerOf(page, Q_SKIP.label)).toHaveCount(0);
+
+  // Back returns to Start (not skipped Middle)
+  await page.getByRole("button", { name: /back/i }).click();
+  await expect(page.getByText(Q_ROUTE.label, { exact: true })).toBeVisible();
+
+  // Continue forward again to Destination and submit without touching Q_SKIP
+  await page.getByRole("button", { name: /continue/i }).click();
+  await expect(answerOf(page, Q_END.label)).toBeVisible();
+  await answerOf(page, Q_END.label).fill(finalAnswer);
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(page.getByAltText("Thank you")).toBeVisible({ timeout: 20_000 });
+
+  await page.goto(`/s/${naddr}#${bytesToHex(secret)}`);
+  await expect(
+    page.getByText(finalAnswer, { exact: false }).first(),
+  ).toBeVisible({
+    timeout: 20_000,
+  });
 });

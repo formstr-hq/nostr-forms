@@ -1,11 +1,6 @@
 import { Button, Typography } from "@mui/material";
 import { Event, generateSecretKey } from "nostr-tools";
-import {
-  Field,
-  FileUploadMetadata,
-  Response,
-  Tag,
-} from "../../nostr/types";
+import { Field, FileUploadMetadata, Response, Tag } from "../../nostr/types";
 import { useProfileContext } from "../../hooks/useProfileContext";
 import { getAllowedUsers, getFormSpec } from "../../utils/formUtils";
 import { SubmitButton } from "./SubmitButton/submit";
@@ -18,11 +13,7 @@ import { LOCAL_STORAGE_KEYS, getItem, setItem } from "../../utils/localStorage";
 import { BlossomClient } from "../../utils/blossom";
 import { createAuthEvent } from "../../utils/blossomAuth";
 import { useSnackbar } from "../../providers/SnackbarProvider";
-import {
-  FieldErrors,
-  FormValues,
-  validateFields,
-} from "./validations";
+import { FieldErrors, FormValues, validateFields } from "./validations";
 
 // Helper to get the draft storage key for a form
 const getDraftStorageKey = (formEvent: Event): string => {
@@ -36,9 +27,7 @@ interface DraftData {
   savedAt: number;
 }
 
-const isFileUploadMetadata = (
-  value: unknown,
-): value is FileUploadMetadata => {
+const isFileUploadMetadata = (value: unknown): value is FileUploadMetadata => {
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -80,8 +69,9 @@ export const FormRendererContainer: React.FC<FormRendererContainerProps> = ({
   const valuesRef = useRef<FormValues>({});
   const [errors, setErrors] = useState<FieldErrors>({});
   // Ids of every field that has rendered at least once (antd registered-
-  // fields semantics): responses are built for seen fields only.
+  // fields semantics) plus the active visited path (excluding skipped sections).
   const seenFieldsRef = useRef<Set<string>>(new Set());
+  const activeFieldsRef = useRef<Field[] | null>(null);
   const [formTemplate, setFormTemplate] = useState<Tag[]>();
   const [settings, setSettings] = useState<IFormSettings>();
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">(
@@ -191,12 +181,7 @@ export const FormRendererContainer: React.FC<FormRendererContainerProps> = ({
       setIsFetchingKeys(true);
 
       // Fetch keys with the active signer
-      const formSpec = await getFormSpec(
-        formEvent,
-        pubkey,
-        () => {},
-        null,
-      );
+      const formSpec = await getFormSpec(formEvent, pubkey, () => {}, null);
 
       if (formSpec) {
         const settings = JSON.parse(
@@ -288,38 +273,42 @@ export const FormRendererContainer: React.FC<FormRendererContainerProps> = ({
     renderedFields.forEach((field) => seenFieldsRef.current.add(field[1]));
   }, []);
 
-  // Per-step validation hook used by FormRenderer's step navigation
-  const handleValidateFields = useCallback(
-    (stepFields: Field[]): boolean => {
-      const stepErrors = validateFields(stepFields, valuesRef.current);
-      setErrors((prev) => {
-        const next = { ...prev };
-        stepFields.forEach((field) => {
-          const error = stepErrors[field[1]];
-          if (error) next[field[1]] = error;
-          else delete next[field[1]];
-        });
-        return next;
-      });
-      return Object.keys(stepErrors).length === 0;
-    },
-    [],
-  );
+  const handleActiveFieldsChange = useCallback((activeFields: Field[]) => {
+    activeFieldsRef.current = activeFields;
+  }, []);
 
-  // Whole-form validation for the SubmitButton
+  // Per-step validation hook used by FormRenderer's step navigation
+  const handleValidateFields = useCallback((stepFields: Field[]): boolean => {
+    const stepErrors = validateFields(stepFields, valuesRef.current);
+    setErrors((prev) => {
+      const next = { ...prev };
+      stepFields.forEach((field) => {
+        const error = stepErrors[field[1]];
+        if (error) next[field[1]] = error;
+        else delete next[field[1]];
+      });
+      return next;
+    });
+    return Object.keys(stepErrors).length === 0;
+  }, []);
+
+  // Validate active path fields for SubmitButton (skips bypassed branches)
   const validateForm = useCallback((): boolean => {
-    const allFields = (formTemplate?.filter((tag) => tag[0] === "field") ||
-      []) as Field[];
-    const allErrors = validateFields(allFields, valuesRef.current);
+    const targetFields =
+      activeFieldsRef.current ??
+      ((formTemplate?.filter((tag) => tag[0] === "field") || []) as Field[]);
+    const allErrors = validateFields(targetFields, valuesRef.current);
     setErrors(allErrors);
     return Object.keys(allErrors).length === 0;
   }, [formTemplate]);
 
-  // Builds response tags for every field the user has seen (rendered),
-  // replicating antd's getFieldsValue(true) over registered fields.
+  // Builds response tags for fields on the active visited path.
   const getResponses = useCallback((): Response[] => {
     const currentValues = valuesRef.current;
-    return Array.from(seenFieldsRef.current).map((fieldId) => {
+    const fieldIds = activeFieldsRef.current
+      ? Array.from(new Set(activeFieldsRef.current.map((f) => f[1])))
+      : Array.from(seenFieldsRef.current);
+    return fieldIds.map((fieldId) => {
       let answer: string | null = null;
       let message: string | undefined;
       const value = currentValues[fieldId];
@@ -480,6 +469,7 @@ export const FormRendererContainer: React.FC<FormRendererContainerProps> = ({
       errors={errors}
       onValidateFields={handleValidateFields}
       onFieldsRendered={handleFieldsRendered}
+      onActiveFieldsChange={handleActiveFieldsChange}
       footer={footer}
       hideTitleImage={hideTitleImage}
       hideDescription={hideDescription}

@@ -10,8 +10,15 @@ import {
 } from "@mui/material";
 import { useRef, useState } from "react";
 import { AddOption } from "./AddOption";
-import { handleDelete, handleLabelChange, normalizeChoices } from "./utils";
-import { Choice, ChoiceSettings } from "./types";
+import { OptionSectionSelect } from "./OptionSectionSelect";
+import {
+  handleDelete,
+  handleLabelChange,
+  handleNextSectionChange,
+  normalizeChoices,
+  parseChoiceSettings,
+} from "./utils";
+import { Choice } from "./types";
 import { useTranslation } from "react-i18next";
 
 interface RadioButtonCreatorProps {
@@ -51,8 +58,8 @@ export const DropdownCreator: React.FC<RadioButtonCreatorProps> = ({
       </Button>
       <Menu anchorEl={anchorEl} open={isOpen} onClose={() => setAnchorEl(null)}>
         {choices.map((choice) => {
-          let [choiceId, label, settingsString] = choice;
-          let settings = JSON.parse(settingsString || "{}") as ChoiceSettings;
+          const [choiceId, label, settingsString] = choice;
+          const settings = parseChoiceSettings(settingsString);
           return (
             <MenuItem
               key={choiceId}
@@ -60,6 +67,7 @@ export const DropdownCreator: React.FC<RadioButtonCreatorProps> = ({
                 display: "flex",
                 flexDirection: "row",
                 alignItems: "center",
+                gap: 1,
               }}
             >
               <TextField
@@ -80,6 +88,18 @@ export const DropdownCreator: React.FC<RadioButtonCreatorProps> = ({
                 variant="standard"
                 slotProps={{ input: { disableUnderline: true } }}
                 sx={{ m: "10px" }}
+              />
+              <OptionSectionSelect
+                native
+                value={settings.nextSectionId}
+                onChange={(nextSectionId) =>
+                  handleNextSectionChange(
+                    choiceId!,
+                    nextSectionId,
+                    choices,
+                    handleNewChoices,
+                  )
+                }
               />
               <Box>
                 {choices.length >= 2 && (
