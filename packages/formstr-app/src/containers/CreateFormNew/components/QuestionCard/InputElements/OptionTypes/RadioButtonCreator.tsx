@@ -2,13 +2,16 @@ import CloseIcon from "@mui/icons-material/Close";
 import { Box, IconButton, Radio, TextField } from "@mui/material";
 import { useState } from "react";
 import { AddOption } from "./AddOption";
+import { OptionSectionSelect } from "./OptionSectionSelect";
 import {
   handleDelete,
   handleLabelChange,
+  handleNextSectionChange,
   hasOtherOption,
   normalizeChoices,
+  parseChoiceSettings,
 } from "./utils";
-import { Choice, ChoiceSettings } from "./types";
+import { Choice } from "./types";
 import { ColorfulMarkdownTextarea } from "../../../../../../components/SafeMarkdown/ColorfulMarkdownInput";
 import { useTranslation } from "react-i18next";
 
@@ -34,15 +37,21 @@ export const RadioButtonCreator: React.FC<RadioButtonCreatorProps> = ({
   return (
     <Box>
       {choices?.map((choice) => {
-        let [choiceId, label, settingsString] = choice;
-        let settings = JSON.parse(settingsString || "{}") as ChoiceSettings;
+        const [choiceId, label, settingsString] = choice;
+        const settings = parseChoiceSettings(settingsString);
         return (
           <Box
             key={choiceId}
-            sx={{ display: "flex", flexDirection: "row", alignItems: "center" }}
+            sx={{
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 0.5,
+            }}
           >
             <Radio disabled key={choiceId + "choice"} />
-            <Box sx={{ m: "10px", flex: 1 }}>
+            <Box sx={{ m: "10px", flex: 1, minWidth: 140 }}>
               <ColorfulMarkdownTextarea
                 key={choiceId + "input"}
                 onChange={(val) => {
@@ -63,6 +72,17 @@ export const RadioButtonCreator: React.FC<RadioButtonCreatorProps> = ({
                 sx={{ maxWidth: 200, m: "10px" }}
               />
             )}
+            <OptionSectionSelect
+              value={settings.nextSectionId}
+              onChange={(nextSectionId) =>
+                handleNextSectionChange(
+                  choiceId!,
+                  nextSectionId,
+                  choices,
+                  handleNewChoices,
+                )
+              }
+            />
             {choices.length >= 2 && (
               <IconButton
                 size="small"

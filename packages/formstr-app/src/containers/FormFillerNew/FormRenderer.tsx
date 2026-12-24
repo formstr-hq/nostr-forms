@@ -19,7 +19,11 @@ import { Field, Tag } from "../../nostr/types";
 import FillerStyle from "./formFiller.style";
 import FormBanner from "../../components/FormBanner";
 import { IFormSettings } from "../CreateFormNew/components/FormSettings/types";
-import { createContentFlow, stepClickAction } from "./utils/contentFlow";
+import {
+  createContentFlow,
+  resolveStepNavigation,
+  stepClickAction,
+} from "./utils/contentFlow";
 import { Link } from "react-router-dom";
 import { isMobile } from "../../utils/utility";
 import { ReactComponent as CreatedUsingFormstr } from "../../Images/created-using-formstr.svg";
@@ -62,6 +66,12 @@ interface FormRendererProps {
    * container can build responses for every field the user has seen.
    */
   onFieldsRendered?: (fields: Field[]) => void;
+  /**
+   * Reports the full list of fields along the active visited path whenever the
+   * user moves across sections, so validation and submission omit skipped
+   * branches.
+   */
+  onActiveFieldsChange?: (fields: Field[]) => void;
   footer?: React.ReactNode;
   hideTitleImage?: boolean;
   hideDescription?: boolean;
@@ -91,6 +101,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   errors: errorsProp,
   onValidateFields,
   onFieldsRendered,
+  onActiveFieldsChange,
   footer,
   hideTitleImage,
   hideDescription,
@@ -142,9 +153,14 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   const values = valuesProp ?? internalValues;
   const errors = errorsProp ?? internalErrors;
 
-  // Section state management
-  const [currentStep, setCurrentStep] = useState(0);
-  const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
+  // Section state management: track the navigation path so Back & validation
+  // follow conditional branches rather than assuming linear index order.
+  const [stepHistory, setStepHistory] = useState<number[]>([0]);
+  const currentStep = stepHistory[stepHistory.length - 1] ?? 0;
+  const completedSteps = useMemo(
+    () => new Set(stepHistory.slice(0, -1)),
+    [stepHistory],
+  );
 
   const sections = useMemo(() => settings.sections || [], [settings]);
   const enableSections = !!sections.length;
@@ -154,29 +170,40 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     [fields, sections, t],
   );
   const currentItem = contentItems[currentStep];
-  const isLastStep = currentStep >= contentItems.length - 1;
+  const nextTarget = useMemo(
+    () => resolveStepNavigation(contentItems, currentStep, values),
+    [contentItems, currentStep, values],
+  );
+  const isSubmitStep = nextTarget.type === "submit";
   const showStepper = enableSections && contentItems.length > 1;
 
   // Calculate progress
-  const progress =
-    ((currentStep + (completedSteps.has(currentStep) ? 1 : 0)) /
-      contentItems.length) *
-    100;
+  const progress = ((currentStep + 1) / contentItems.length) * 100;
 
   // Report rendered fields (antd registered-fields semantics): the fields of
   // each step as it is visited, or every field at once in read-only mode.
   const onFieldsRenderedRef = useRef(onFieldsRendered);
   onFieldsRenderedRef.current = onFieldsRendered;
+  const onActiveFieldsChangeRef = useRef(onActiveFieldsChange);
+  onActiveFieldsChangeRef.current = onActiveFieldsChange;
   useEffect(() => {
     const report = onFieldsRenderedRef.current;
-    if (!report) return;
-    if (readOnly) {
-      contentItems.forEach((item) => report(item.fields));
-    } else if (currentItem) {
-      report(currentItem.fields);
+    if (report) {
+      if (readOnly) {
+        contentItems.forEach((item) => report(item.fields));
+      } else if (currentItem) {
+        report(currentItem.fields);
+      }
+    }
+    const reportActive = onActiveFieldsChangeRef.current;
+    if (reportActive) {
+      const active = readOnly
+        ? contentItems.flatMap((item) => item.fields)
+        : stepHistory.flatMap((idx) => contentItems[idx]?.fields ?? []);
+      reportActive(active);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentStep, readOnly, formTemplate]);
+  }, [stepHistory, readOnly, formTemplate]);
 
   // Keep the input callback stable so memoized rows don't all re-render on
   // every keystroke. The refs carry the latest props into that stable closure.
@@ -232,22 +259,41 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   // Navigation handlers
   const handleNext = () => {
     const isValid = validateCurrentStep();
-    if (isValid) {
-      setCompletedSteps((prev) => new Set([...prev, currentStep]));
-      setCurrentStep((prev) => prev + 1);
+    if (!isValid) return;
+    if (nextTarget.type === "step") {
+      setStepHistory((prev) => {
+        const existingIdx = prev.indexOf(nextTarget.stepIndex);
+        if (existingIdx !== -1) {
+          return prev.slice(0, existingIdx + 1);
+        }
+        return [...prev, nextTarget.stepIndex];
+      });
     }
   };
 
   const handleBack = () => {
-    if (currentStep > 0) {
-      setCurrentStep((prev) => prev - 1);
-    }
+    setStepHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
   };
 
   const handleStepClick = (stepIndex: number) => {
-    const action = stepClickAction(stepIndex, currentStep, completedSteps);
+    const visited = new Set(stepHistory);
+    const nextStepIndex =
+      nextTarget.type === "step" ? nextTarget.stepIndex : null;
+    const action = stepClickAction(
+      stepIndex,
+      currentStep,
+      completedSteps,
+      nextStepIndex,
+      visited,
+    );
     if (action === "jump") {
-      setCurrentStep(stepIndex);
+      setStepHistory((prev) => {
+        const existingIdx = prev.indexOf(stepIndex);
+        if (existingIdx !== -1) {
+          return prev.slice(0, existingIdx + 1);
+        }
+        return [...prev, stepIndex];
+      });
     } else if (action === "validate") {
       handleNext();
     }
@@ -419,13 +465,13 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
           <Button
             variant="outlined"
             onClick={handleBack}
-            disabled={currentStep === 0}
+            disabled={stepHistory.length <= 1}
             startIcon={<KeyboardArrowLeftIcon />}
           >
             {t("common.actions.back")}
           </Button>
 
-          {!isLastStep ? (
+          {!isSubmitStep ? (
             <div
               style={{
                 display: "flex",
@@ -484,7 +530,11 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             </div>
           )}
 
-          <div className={showDescription ? "with-description" : "hidden-description"}>
+          <div
+            className={
+              showDescription ? "with-description" : "hidden-description"
+            }
+          >
             <LocalizationProvider dateAdapter={AdapterDayjs}>
               {readOnly ? renderReadOnlyForm() : renderSteppedForm()}
             </LocalizationProvider>

@@ -894,6 +894,11 @@ const resources = {
       dropHere: "Drop question here",
       titlePlaceholder: "Section title",
     },
+    sectionRouting: {
+      goToSection: "Go to section based on answer",
+      nextSection: "Continue to next section",
+      submitForm: "Submit form",
+    },
     sectionDelete: {
       deleteEverythingTitle: "Delete Everything?",
       deleteEverythingBody_one:

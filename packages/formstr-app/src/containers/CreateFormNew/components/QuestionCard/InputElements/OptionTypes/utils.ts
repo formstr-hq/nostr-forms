@@ -1,4 +1,39 @@
-import { Choice } from "./types";
+import { Choice, ChoiceSettings } from "./types";
+
+export function parseChoiceSettings(settingsString?: string): ChoiceSettings {
+  if (!settingsString) return {};
+  try {
+    const parsed: unknown = JSON.parse(settingsString);
+    return parsed && typeof parsed === "object"
+      ? (parsed as ChoiceSettings)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export const handleNextSectionChange = (
+  choiceId: string,
+  nextSectionId: string | undefined,
+  choices: Array<Choice>,
+  callback: (choices: Array<Choice>) => void,
+) => {
+  const safe = normalizeChoices(choices);
+  const newChoices = safe.map((choice): Choice => {
+    if (choice[0] !== choiceId) return choice;
+    const settings = parseChoiceSettings(choice[2]);
+    if (nextSectionId) {
+      settings.nextSectionId = nextSectionId;
+    } else {
+      delete settings.nextSectionId;
+    }
+    const serialized = JSON.stringify(settings);
+    return serialized === "{}"
+      ? [choice[0], choice[1]]
+      : [choice[0], choice[1], serialized];
+  });
+  callback(newChoices);
+};
 
 /** Field[4] JSON may deserialize to non-arrays at runtime (API, drafts, bad data). */
 export function normalizeChoices(raw: unknown): Array<Choice> {
